@@ -23,6 +23,8 @@ const SUPPORTED_DOMAINS = [
   'blox-script.com', 'boblox-script.com',
   // Hydrogen
   'hydrogen.lat',
+  // lootlabs
+  'lootlabs.gg', 'loot-link.com', 'lootdest.org', 'free-content.pro', 'lootdest.com', 'bleleadersto.com',
   // Linkvertise
   'linkvertise.com', 'link-to.net', 'link-hub.net', 'link-target.org', 'link-target.net',
   // Admaven (lootlabs)
