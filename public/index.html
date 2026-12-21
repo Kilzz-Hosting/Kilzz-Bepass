@@ -5,12 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KeyBypass</title>
   <meta name="description" content="Paste a key or ad link, get the real destination. No waiting.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='14' fill='%234cc9f0' stroke='%23111' stroke-width='5'/%3E%3Cg fill='none' stroke='%23111' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='24' cy='40' r='9'/%3E%3Cpath d='M31 33L47 17M41 23l6 6M46 18l6 6'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="tampilan.css">
 </head>
 <body>
+  <!-- Floating background decorations -->
+  <div class="deco" aria-hidden="true">
+    <span class="d" style="--x:4%;--y:16%;--s:74px;--c:#ff6b9d;--r:-12deg;--t:7s">★</span>
+    <span class="d" style="--x:90%;--y:12%;--s:62px;--c:#4cc9f0;--r:14deg;--t:9s">●</span>
+    <span class="d" style="--x:7%;--y:46%;--s:58px;--c:#3ddc84;--r:20deg;--t:8s">▲</span>
+    <span class="d" style="--x:92%;--y:40%;--s:80px;--c:#ffd23f;--r:-8deg;--t:10s">✚</span>
+    <span class="d" style="--x:3%;--y:74%;--s:64px;--c:#ffd23f;--r:10deg;--t:7.5s">■</span>
+    <span class="d" style="--x:93%;--y:70%;--s:70px;--c:#ff6b9d;--r:-18deg;--t:8.5s">★</span>
+    <span class="d" style="--x:12%;--y:90%;--s:46px;--c:#4cc9f0;--r:0deg;--t:6.5s">●</span>
+    <span class="d" style="--x:86%;--y:92%;--s:52px;--c:#3ddc84;--r:25deg;--t:9.5s">▲</span>
+  </div>
+
   <!-- Top running text -->
   <div class="marquee marquee-top" aria-hidden="true"><div class="marquee-track" data-marquee="top"></div></div>
 
@@ -18,10 +31,9 @@
     <!-- Header -->
     <header class="header">
       <div class="logo-sticker" aria-hidden="true">
-        <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
-          <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M2 17L12 22L22 17" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M2 12L12 17L22 12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none">
+          <circle cx="7.5" cy="15.5" r="5" stroke="currentColor" stroke-width="2.5"/>
+          <path d="M11 12L21 2M16 7l3 3M19 4l3 3" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
       <div>
@@ -29,6 +41,12 @@
         <p class="tagline">Paste. Bypass. Done.</p>
       </div>
     </header>
+
+    <div class="stickers" aria-hidden="true">
+      <span class="sticker s1">⚡ Fast</span>
+      <span class="sticker s2">No sign-up</span>
+      <span class="sticker s3">Copy &amp; go</span>
+    </div>
 
     <!-- Input -->
     <section class="card input-card">
@@ -65,7 +83,15 @@
       <button id="error-close" class="alert-close" type="button" aria-label="Dismiss">✕</button>
     </div>
 
-    <!-- Result -->
+    <!-- Result (placeholder shown until there is a result) -->
+    <section id="result-placeholder" class="placeholder">
+      <span class="ph-icon">②</span>
+      <div>
+        <strong>Your destination lands here</strong>
+        <p>Paste a link above and hit bypass.</p>
+      </div>
+    </section>
+
     <section id="result-section" class="card result-card hidden">
       <div class="stamp">BYPASSED!</div>
       <label>② Your destination</label>
@@ -77,16 +103,40 @@
     </section>
 
     <!-- History -->
-    <section id="history-section" class="history-section hidden">
+    <section id="history-section" class="history-section">
       <div class="history-header">
         <h2>Recent history</h2>
-        <button id="clear-history-btn" class="mini-btn danger" type="button">CLEAR</button>
+        <button id="clear-history-btn" class="mini-btn danger hidden" type="button">CLEAR</button>
+      </div>
+      <div id="history-empty" class="placeholder">
+        <span class="ph-icon">🕘</span>
+        <div>
+          <strong>No history yet</strong>
+          <p>Your last 3 bypasses will be saved here.</p>
+        </div>
       </div>
       <div id="history-list" class="history-list"></div>
     </section>
 
+    <!-- How it works -->
+    <section class="how">
+      <h2 class="section-title">How it works</h2>
+      <div class="steps">
+        <div class="step st1"><b>1</b><strong>Copy</strong><p>Grab the locked key or ad link.</p></div>
+        <div class="step st2"><b>2</b><strong>Paste</strong><p>Drop it in the box and hit bypass.</p></div>
+        <div class="step st3"><b>3</b><strong>Go</strong><p>Copy or open the real destination.</p></div>
+      </div>
+    </section>
+
+    <!-- Supported sites -->
+    <section class="works">
+      <h2 class="section-title">Works with</h2>
+      <div class="chips" id="chips"></div>
+    </section>
+
     <footer class="footer">
-      <a href="https://keybypass.net" target="_blank" rel="noopener">keybypass.net ↗</a>
+      <span class="credit-label">Credits</span>
+      <a href="https://kilzz-bepass.vercel.app" target="_blank" rel="noopener">Kilzz-bepass.vercel.app</a>
     </footer>
   </main>
 

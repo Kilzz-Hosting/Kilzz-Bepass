@@ -80,6 +80,62 @@ const MARQUEE_BOTTOM = [
 
 const LOADING_LINES = ['Cracking the link…', 'Skipping the ads…', 'Dodging the timers…', 'Almost there…'];
 
+// Sites shown in the "Works with" section
+const SITE_NAMES = [
+  'Linkvertise', 'Work.ink', 'Lootlabs', 'Platoboost', 'Pandadevelopment', 'Rekonise', 'Mboost',
+  'Sub2Unlock', 'Sub4Unlock', 'Socialwolvez', 'Hydrogen', 'Codex', 'Violated', 'Blox-script',
+  'Admaven', 'Arolinks', 'Linkunlocker', 'Shrtfly', 'Yorurl', 'Robloxscripts', 'Pasterso', 'Linkzy', '+ more'
+];
+const CHIP_COLORS = ['#ffd23f', '#ff6b9d', '#4cc9f0', '#3ddc84', '#ffffff', '#ff9f1c'];
+
+// ---------- Sound effects (Web Audio, generated in code, no audio files) ----------
+const sfx = (() => {
+  let ctx = null;
+  const MASTER = 0.16;
+
+  function unlock() {
+    try {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+    } catch (_) { ctx = null; }
+    return ctx;
+  }
+
+  // one oscillator note: freq (Hz) -> optional slide target, duration (s), start offset (s)
+  function tone(freq, dur, { type = 'square', slide, vol = 1, at = 0 } = {}) {
+    if (!unlock()) return;
+    const t = ctx.currentTime + at;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(MASTER * vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  return {
+    unlock,
+    click()   { tone(540, 0.07, { slide: 300, vol: 0.9 }); },
+    start()   { tone(220, 0.28, { type: 'sawtooth', slide: 880, vol: 0.7 }); },
+    success() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, { type: 'square', at: i * 0.08, vol: 0.85 }));
+                tone(1047, 0.35, { type: 'triangle', at: 0.34, vol: 1 }); },
+    error()   { tone(190, 0.18, { type: 'sawtooth', slide: 120, vol: 1 });
+                tone(150, 0.26, { type: 'sawtooth', slide: 90, at: 0.15, vol: 1 }); },
+    pop()     { tone(700, 0.09, { type: 'sine', slide: 1100, vol: 1.2 }); },
+    clear()   { tone(500, 0.1, { slide: 250, vol: 0.9 }); tone(330, 0.14, { slide: 160, at: 0.08, vol: 0.9 }); },
+    dismiss() { tone(420, 0.08, { type: 'triangle', slide: 220, vol: 1 }); }
+  };
+})();
+
 // ---------- State ----------
 let bypassedUrl = '';
 let toastTimer = null;
@@ -110,6 +166,9 @@ const historySection  = $('history-section');
 const historyList     = $('history-list');
 const clearHistoryBtn = $('clear-history-btn');
 const toast           = $('toast');
+const resultPlaceholder = $('result-placeholder');
+const historyEmpty    = $('history-empty');
+const chipsBox        = $('chips');
 
 // ---------- Storage ----------
 function storageGet() {
@@ -140,12 +199,16 @@ urlInput.addEventListener('keydown', (e) => {
 
 // Click burst + press animation on every button
 document.addEventListener('pointerdown', (e) => {
-  const btn = e.target.closest('.btn, .mini-btn');
-  if (btn && !btn.disabled) burst(btn, e);
+  sfx.unlock();
+  const target = e.target.closest('.btn, .mini-btn, .alert-close, .alert-actions button, .history-item');
+  if (!target || target.disabled) return;
+  sfx.click();
+  if (target.matches('.btn, .mini-btn')) burst(target, e);
 });
 
 // ---------- Init ----------
 buildMarquee();
+buildChips();
 urlInput.focus();
 loadHistory();
 
@@ -174,6 +237,7 @@ async function handleBypass() {
 
   hideAll();
   setBusy(true);
+  sfx.start();
 
   try {
     const response = await fetch(API_CONFIG.endpoint, {
@@ -196,6 +260,7 @@ async function handleBypass() {
     if (data.success && data.direct) {
       bypassedUrl = data.direct;
       showResult(bypassedUrl);
+      sfx.success();
       await saveToHistory(url, data.direct);
     } else {
       const unsupported = !isSupported(url);
@@ -240,6 +305,7 @@ function setBusy(busy) {
 
 function showResult(url) {
   resultUrl.textContent = url;
+  resultPlaceholder.classList.add('hidden');
   resultSection.classList.remove('hidden');
   // restart entry animation
   resultSection.style.animation = 'none';
@@ -254,6 +320,7 @@ function showResult(url) {
  */
 function showError({ title, desc, type = 'error', field = false, actions = [] }) {
   hideAll();
+  sfx.error();
 
   errorBox.classList.toggle('warn', type === 'warn');
   errorIcon.textContent = type === 'warn' ? '?' : '!';
@@ -286,6 +353,7 @@ function showError({ title, desc, type = 'error', field = false, actions = [] })
 
 function dismissError() {
   if (errorBox.classList.contains('hidden')) return;
+  sfx.dismiss();
   errorBox.classList.add('leaving');
   setTimeout(() => {
     errorBox.classList.add('hidden');
@@ -295,6 +363,7 @@ function dismissError() {
 
 function hideAll() {
   resultSection.classList.add('hidden');
+  resultPlaceholder.classList.remove('hidden');
   errorBox.classList.add('hidden');
   errorBox.classList.remove('leaving');
   inputWrap.classList.remove('invalid', 'shake');
@@ -349,6 +418,19 @@ function buildMarquee() {
   fill(document.querySelector('[data-marquee="bottom"]'), MARQUEE_BOTTOM);
 }
 
+// "Works with" chips
+function buildChips() {
+  if (!chipsBox) return;
+  SITE_NAMES.forEach((name, i) => {
+    const c = document.createElement('span');
+    c.className = 'chip';
+    c.textContent = name;
+    c.style.background = CHIP_COLORS[i % CHIP_COLORS.length];
+    c.style.animationDelay = (i * 0.03) + 's';
+    chipsBox.appendChild(c);
+  });
+}
+
 // =====================================================
 // Clipboard
 // =====================================================
@@ -356,6 +438,7 @@ async function handleCopy() {
   if (!bypassedUrl) return;
   try {
     await navigator.clipboard.writeText(bypassedUrl);
+    sfx.pop();
     copyBtn.textContent = 'COPIED ✓';
     copyBtn.classList.add('is-done');
     showToast('Link copied!');
@@ -365,6 +448,7 @@ async function handleCopy() {
     }, 1800);
   } catch (err) {
     console.error('Copy error:', err);
+    sfx.error();
     showToast('Copy failed. Select it manually.', 'error');
   }
 }
@@ -372,14 +456,16 @@ async function handleCopy() {
 async function handlePaste() {
   try {
     const text = (await navigator.clipboard.readText()).trim();
-    if (!text) return showToast('Clipboard is empty', 'error');
+    if (!text) { sfx.error(); return showToast('Clipboard is empty', 'error'); }
     urlInput.value = text;
     inputWrap.classList.remove('invalid');
     updateDetectBadge();
     urlInput.focus();
+    sfx.pop();
     showToast('Pasted!');
   } catch (err) {
     console.error('Paste error:', err);
+    sfx.error();
     showToast('Cannot read clipboard. Paste manually.', 'error');
   }
 }
@@ -420,14 +506,10 @@ async function saveToHistory(originalUrl, destinationUrl) {
 function loadHistory() {
   const history = storageGet();
 
-  if (history.length === 0) {
-    historySection.classList.add('hidden');
-    historyList.innerHTML = '';
-    return;
-  }
-
-  historySection.classList.remove('hidden');
   historyList.innerHTML = '';
+  historyEmpty.classList.toggle('hidden', history.length > 0);
+  clearHistoryBtn.classList.toggle('hidden', history.length === 0);
+  if (history.length === 0) return;
 
   history.forEach((item) => {
     const row = document.createElement('div');
@@ -454,8 +536,8 @@ function loadHistory() {
 
 function clearHistory() {
   storageSet([]);
-  historySection.classList.add('hidden');
-  historyList.innerHTML = '';
+  loadHistory();
+  sfx.clear();
   showToast('History cleared');
 }
 
