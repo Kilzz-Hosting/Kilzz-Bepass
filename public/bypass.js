@@ -1,17 +1,15 @@
 // =====================================================
-// KeyBypass - main logic
+// KeyBypass (web) - main logic
 // =====================================================
 
-// ---------- Config ----------
-// Web version: the request goes to our own server (server.js), which adds the API key
-// and forwards it to KeyBypass. This avoids CORS errors and keeps the key private.
+// The request goes to our own server (api/bypass.js), which adds the API key.
 const API_CONFIG = {
   endpoint: '/api/bypass'
 };
 
 const MAX_HISTORY = 3;
 
-// Supported domains (auto-detected from the active tab)
+// Supported domains (used for the "Supported" badge)
 const SUPPORTED_DOMAINS = [
   // Platoboost
   'auth.platorelay.com', 'auth.platoboost.me', 'auth.platoboost.app',
@@ -23,12 +21,10 @@ const SUPPORTED_DOMAINS = [
   'blox-script.com', 'boblox-script.com',
   // Hydrogen
   'hydrogen.lat',
-  // lootlabs
-  'lootlabs.gg', 'loot-link.com', 'lootdest.org', 'free-content.pro', 'lootdest.com', 'bleleadersto.com',
   // Linkvertise
   'linkvertise.com', 'link-to.net', 'link-hub.net', 'link-target.org', 'link-target.net',
   // Admaven (lootlabs)
-  'loot-link.com', 'lootdest.org', 'free-content.pro', 'lootdest.com', 'bleleadersto.com',
+  'lootlabs.gg', 'loot-link.com', 'lootdest.org', 'free-content.pro', 'lootdest.com', 'bleleadersto.com',
   // Workink
   'work.ink', 'workink.net',
   // Fly.inc
@@ -74,15 +70,26 @@ const SUPPORTED_DOMAINS = [
   'linkzy.space'
 ];
 
+// Text for the running banners (top & bottom)
+const MARQUEE_TOP = [
+  'No ads', 'No waiting', 'Paste · Bypass · Done', 'Linkvertise', 'Work.ink', 'Lootlabs', 'Platoboost', 'Skip the timer'
+];
+const MARQUEE_BOTTOM = [
+  'Get your key fast', 'Zero clicks wasted', 'Paste link', 'Hit bypass', 'Grab your destination', 'Free · Fast · Simple'
+];
+
+const LOADING_LINES = ['Cracking the link…', 'Skipping the ads…', 'Dodging the timers…', 'Almost there…'];
+
 // ---------- State ----------
 let bypassedUrl = '';
 let toastTimer = null;
-let errorTimer = null;
+let loadingTimer = null;
 
 // ---------- DOM ----------
 const $ = (id) => document.getElementById(id);
 
 const urlInput        = $('url-input');
+const inputWrap       = $('input-wrap');
 const bypassBtn       = $('bypass-btn');
 const bypassLabel     = bypassBtn.querySelector('.btn-label');
 const pasteBtn        = $('paste-btn');
@@ -92,43 +99,38 @@ const resultUrl       = $('result-url');
 const copyBtn         = $('copy-btn');
 const openBtn         = $('open-btn');
 const loading         = $('loading');
-const error           = $('error');
+const loadingText     = $('loading-text');
+const errorBox        = $('error');
+const errorIcon       = $('error-icon');
+const errorTitle      = $('error-title');
+const errorDesc       = $('error-desc');
+const errorActions    = $('error-actions');
+const errorClose      = $('error-close');
 const historySection  = $('history-section');
 const historyList     = $('history-list');
 const clearHistoryBtn = $('clear-history-btn');
 const toast           = $('toast');
 
-// ---------- Environment helpers (works in extension & normal browser) ----------
-const hasChrome = typeof chrome !== 'undefined';
-const hasStorage = hasChrome && chrome.storage && chrome.storage.local;
-const hasTabs = hasChrome && chrome.tabs;
-
-function openTab(url) {
-  if (hasTabs && chrome.tabs.create) chrome.tabs.create({ url });
-  else window.open(url, '_blank', 'noopener');
-}
-
-async function storageGet() {
-  if (hasStorage) {
-    const res = await chrome.storage.local.get(['history']);
-    return res.history || [];
-  }
+// ---------- Storage ----------
+function storageGet() {
   try { return JSON.parse(localStorage.getItem('history') || '[]'); } catch { return []; }
 }
-
-async function storageSet(history) {
-  if (hasStorage) return chrome.storage.local.set({ history });
-  localStorage.setItem('history', JSON.stringify(history));
+function storageSet(history) {
+  try { localStorage.setItem('history', JSON.stringify(history)); } catch (_) {}
 }
 
 // ---------- Events ----------
 bypassBtn.addEventListener('click', handleBypass);
 copyBtn.addEventListener('click', handleCopy);
-openBtn.addEventListener('click', () => bypassedUrl && openTab(bypassedUrl));
+openBtn.addEventListener('click', () => bypassedUrl && window.open(bypassedUrl, '_blank', 'noopener'));
 pasteBtn.addEventListener('click', handlePaste);
 clearHistoryBtn.addEventListener('click', clearHistory);
+errorClose.addEventListener('click', () => dismissError());
 
-urlInput.addEventListener('input', updateDetectBadge);
+urlInput.addEventListener('input', () => {
+  updateDetectBadge();
+  inputWrap.classList.remove('invalid');
+});
 urlInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
@@ -136,10 +138,16 @@ urlInput.addEventListener('keydown', (e) => {
   }
 });
 
+// Click burst + press animation on every button
+document.addEventListener('pointerdown', (e) => {
+  const btn = e.target.closest('.btn, .mini-btn');
+  if (btn && !btn.disabled) burst(btn, e);
+});
+
 // ---------- Init ----------
+buildMarquee();
 urlInput.focus();
 loadHistory();
-detectCurrentTab();
 
 // =====================================================
 // Main: bypass
@@ -147,8 +155,22 @@ detectCurrentTab();
 async function handleBypass() {
   const url = urlInput.value.trim();
 
-  if (!url) return showError('Please enter a URL');
-  if (!isValidUrl(url)) return showError('Please enter a valid URL');
+  if (!url) {
+    return showError({
+      title: 'Link is empty',
+      desc: 'Paste the link you want to bypass first.',
+      field: true,
+      actions: [{ label: 'Paste from clipboard', run: handlePaste }]
+    });
+  }
+
+  if (!isValidUrl(url)) {
+    return showError({
+      title: 'That is not a valid link',
+      desc: 'A link must start with http:// or https://, for example https://linkvertise.com/123/abc',
+      field: true
+    });
+  }
 
   hideAll();
   setBusy(true);
@@ -156,9 +178,7 @@ async function handleBypass() {
   try {
     const response = await fetch(API_CONFIG.endpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url })
     });
 
@@ -166,7 +186,11 @@ async function handleBypass() {
     try {
       data = await response.json();
     } catch (_) {
-      return showError(`Server returned an invalid response (HTTP ${response.status})`);
+      return showError({
+        title: 'Weird server response',
+        desc: `The server sent something unreadable (HTTP ${response.status}).`,
+        actions: [{ label: 'Try again', run: handleBypass }]
+      });
     }
 
     if (data.success && data.direct) {
@@ -174,44 +198,111 @@ async function handleBypass() {
       showResult(bypassedUrl);
       await saveToHistory(url, data.direct);
     } else {
-      showError(data.error || 'Bypass failed. Please try again.');
+      const unsupported = !isSupported(url);
+      showError({
+        type: unsupported ? 'warn' : 'error',
+        title: unsupported ? 'This site may not be supported' : 'Bypass failed',
+        desc: (data.error || 'The API could not bypass this link.') +
+              (unsupported ? ' Check that the link is from a supported site.' : ''),
+        actions: [{ label: 'Try again', run: handleBypass }]
+      });
     }
   } catch (err) {
     console.error('Bypass error:', err);
-    showError(`Network error: ${err.message}. Check your internet connection or whether the server is running.`);
+    showError({
+      title: 'Cannot reach the server',
+      desc: 'Check your internet connection and try again.' + (err && err.message ? ` (${err.message})` : ''),
+      actions: [{ label: 'Try again', run: handleBypass }]
+    });
   } finally {
     setBusy(false);
   }
 }
 
 // =====================================================
-// UI helpers
+// UI: busy / result / feedback
 // =====================================================
 function setBusy(busy) {
   loading.classList.toggle('hidden', !busy);
   bypassBtn.disabled = busy;
-  bypassLabel.textContent = busy ? 'Bypassing…' : 'Bypass Link';
+  bypassLabel.textContent = busy ? 'WORKING…' : 'BYPASS LINK →';
+
+  clearInterval(loadingTimer);
+  if (busy) {
+    let i = 0;
+    loadingText.textContent = LOADING_LINES[0];
+    loadingTimer = setInterval(() => {
+      i = (i + 1) % LOADING_LINES.length;
+      loadingText.textContent = LOADING_LINES[i];
+    }, 1800);
+  }
 }
 
 function showResult(url) {
   resultUrl.textContent = url;
   resultSection.classList.remove('hidden');
+  // restart entry animation
+  resultSection.style.animation = 'none';
+  void resultSection.offsetWidth;
+  resultSection.style.animation = '';
+  resultSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-function showError(message) {
-  error.textContent = message;
-  error.classList.remove('hidden');
-  clearTimeout(errorTimer);
-  errorTimer = setTimeout(() => error.classList.add('hidden'), 4000);
+/**
+ * Inline error / warning banner (no browser alert()).
+ * opts: { title, desc, type: 'error' | 'warn', field: bool, actions: [{label, run}] }
+ */
+function showError({ title, desc, type = 'error', field = false, actions = [] }) {
+  hideAll();
+
+  errorBox.classList.toggle('warn', type === 'warn');
+  errorIcon.textContent = type === 'warn' ? '?' : '!';
+  errorTitle.textContent = title;
+  errorDesc.textContent = desc;
+
+  errorActions.innerHTML = '';
+  actions.forEach((a) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = a.label;
+    b.onclick = () => { dismissError(); a.run(); };
+    errorActions.appendChild(b);
+  });
+
+  // restart animation so it shakes on every error
+  errorBox.classList.remove('hidden', 'leaving');
+  errorBox.style.animation = 'none';
+  void errorBox.offsetWidth;
+  errorBox.style.animation = '';
+
+  if (field) {
+    inputWrap.classList.add('invalid');
+    inputWrap.classList.remove('shake');
+    void inputWrap.offsetWidth;
+    inputWrap.classList.add('shake');
+    urlInput.focus();
+  }
+}
+
+function dismissError() {
+  if (errorBox.classList.contains('hidden')) return;
+  errorBox.classList.add('leaving');
+  setTimeout(() => {
+    errorBox.classList.add('hidden');
+    errorBox.classList.remove('leaving');
+  }, 240);
 }
 
 function hideAll() {
   resultSection.classList.add('hidden');
-  error.classList.add('hidden');
+  errorBox.classList.add('hidden');
+  errorBox.classList.remove('leaving');
+  inputWrap.classList.remove('invalid', 'shake');
 }
 
-function showToast(message) {
+function showToast(message, kind) {
   toast.textContent = message;
+  toast.classList.toggle('error', kind === 'error');
   toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
@@ -221,39 +312,75 @@ function updateDetectBadge() {
   detectBadge.classList.toggle('hidden', !isSupported(urlInput.value.trim()));
 }
 
+// Small diamond burst on click
+function burst(el, e) {
+  const rect = el.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const colors = ['#ffd23f', '#ff6b9d', '#4cc9f0', '#3ddc84'];
+
+  for (let i = 0; i < 6; i++) {
+    const s = document.createElement('span');
+    s.className = 'burst';
+    const angle = (Math.PI * 2 * i) / 6 + Math.random() * 0.6;
+    const dist = 34 + Math.random() * 26;
+    s.style.left = x + 'px';
+    s.style.top = y + 'px';
+    s.style.background = colors[i % colors.length];
+    s.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+    s.style.setProperty('--dy', Math.sin(angle) * dist + 'px');
+    s.style.setProperty('--r', 90 + Math.random() * 180 + 'deg');
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    el.appendChild(s);
+    setTimeout(() => s.remove(), 600);
+  }
+}
+
+// Running text (content is duplicated so the loop is seamless)
+function buildMarquee() {
+  const fill = (el, items) => {
+    if (!el) return;
+    const html = items.map((t) => `<span>${t}</span>`).join('');
+    el.innerHTML = html.repeat(2);
+    // make sure one half is wider than the screen
+    while (el.scrollWidth / 2 < window.innerWidth && el.children.length < 80) el.innerHTML += html + html;
+  };
+  fill(document.querySelector('[data-marquee="top"]'), MARQUEE_TOP);
+  fill(document.querySelector('[data-marquee="bottom"]'), MARQUEE_BOTTOM);
+}
+
 // =====================================================
 // Clipboard
 // =====================================================
-function handleCopy() {
+async function handleCopy() {
   if (!bypassedUrl) return;
-  navigator.clipboard.writeText(bypassedUrl).then(() => {
-    const original = copyBtn.innerHTML;
-    copyBtn.innerHTML = `
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-        <path d="M5 13L9 17L19 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      Copied!`;
-    copyBtn.classList.add('copied');
+  try {
+    await navigator.clipboard.writeText(bypassedUrl);
+    copyBtn.textContent = 'COPIED ✓';
+    copyBtn.classList.add('is-done');
+    showToast('Link copied!');
     setTimeout(() => {
-      copyBtn.innerHTML = original;
-      copyBtn.classList.remove('copied');
-    }, 2000);
-  }).catch((err) => {
+      copyBtn.textContent = 'COPY';
+      copyBtn.classList.remove('is-done');
+    }, 1800);
+  } catch (err) {
     console.error('Copy error:', err);
-    showError('Failed to copy URL');
-  });
+    showToast('Copy failed. Select it manually.', 'error');
+  }
 }
 
 async function handlePaste() {
   try {
     const text = (await navigator.clipboard.readText()).trim();
-    if (!text) return showToast('Clipboard is empty');
+    if (!text) return showToast('Clipboard is empty', 'error');
     urlInput.value = text;
+    inputWrap.classList.remove('invalid');
     updateDetectBadge();
     urlInput.focus();
+    showToast('Pasted!');
   } catch (err) {
     console.error('Paste error:', err);
-    showToast('Cannot read clipboard');
+    showToast('Cannot read clipboard. Paste manually.', 'error');
   }
 }
 
@@ -278,83 +405,58 @@ function isSupported(string) {
   }
 }
 
-// Auto-fill from the current tab if it is a supported site
-function detectCurrentTab() {
-  if (!hasTabs || !chrome.tabs.query) return;
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    const currentUrl = tabs && tabs[0] && tabs[0].url;
-    if (currentUrl && isSupported(currentUrl)) {
-      urlInput.value = currentUrl;
-      updateDetectBadge();
-    }
-  });
-}
-
 // =====================================================
 // History
 // =====================================================
 async function saveToHistory(originalUrl, destinationUrl) {
-  try {
-    let history = await storageGet();
-
-    history = history.filter((item) => item.destinationUrl !== destinationUrl);
-    history.unshift({ originalUrl, destinationUrl, timestamp: Date.now() });
-    history = history.slice(0, MAX_HISTORY);
-
-    await storageSet(history);
-    loadHistory();
-  } catch (err) {
-    console.error('Error saving history:', err);
-  }
+  let history = storageGet();
+  history = history.filter((item) => item.destinationUrl !== destinationUrl);
+  history.unshift({ originalUrl, destinationUrl, timestamp: Date.now() });
+  history = history.slice(0, MAX_HISTORY);
+  storageSet(history);
+  loadHistory();
 }
 
-async function loadHistory() {
-  try {
-    const history = await storageGet();
+function loadHistory() {
+  const history = storageGet();
 
-    if (history.length === 0) {
-      historySection.classList.add('hidden');
-      historyList.innerHTML = '';
-      return;
-    }
-
-    historySection.classList.remove('hidden');
-    historyList.innerHTML = '';
-
-    history.forEach((item) => {
-      const row = document.createElement('div');
-      row.className = 'history-item';
-      row.title = 'Click to open';
-      row.onclick = () => openTab(item.destinationUrl);
-
-      const original = document.createElement('div');
-      original.className = 'history-item-original';
-      original.textContent = item.originalUrl;
-
-      const dest = document.createElement('div');
-      dest.className = 'history-item-destination';
-      dest.textContent = item.destinationUrl;
-
-      const time = document.createElement('div');
-      time.className = 'history-item-time';
-      time.textContent = getTimeAgo(item.timestamp);
-
-      row.append(original, dest, time);
-      historyList.appendChild(row);
-    });
-  } catch (err) {
-    console.error('Error loading history:', err);
-  }
-}
-
-async function clearHistory() {
-  try {
-    await storageSet([]);
+  if (history.length === 0) {
     historySection.classList.add('hidden');
     historyList.innerHTML = '';
-  } catch (err) {
-    console.error('Error clearing history:', err);
+    return;
   }
+
+  historySection.classList.remove('hidden');
+  historyList.innerHTML = '';
+
+  history.forEach((item) => {
+    const row = document.createElement('div');
+    row.className = 'history-item';
+    row.title = 'Click to open';
+    row.onclick = () => window.open(item.destinationUrl, '_blank', 'noopener');
+
+    const original = document.createElement('div');
+    original.className = 'history-item-original';
+    original.textContent = item.originalUrl;
+
+    const dest = document.createElement('div');
+    dest.className = 'history-item-destination';
+    dest.textContent = item.destinationUrl;
+
+    const time = document.createElement('span');
+    time.className = 'history-item-time';
+    time.textContent = getTimeAgo(item.timestamp);
+
+    row.append(original, dest, time);
+    historyList.appendChild(row);
+  });
+}
+
+function clearHistory() {
+  storageSet([]);
+  historySection.classList.add('hidden');
+  historyList.innerHTML = '';
+  showToast('History cleared');
 }
 
 function getTimeAgo(timestamp) {

@@ -4,103 +4,94 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KeyBypass</title>
+  <meta name="description" content="Paste a key or ad link, get the real destination. No waiting.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="tampilan.css">
 </head>
 <body>
-  <div class="bg-glow" aria-hidden="true"></div>
+  <!-- Top running text -->
+  <div class="marquee marquee-top" aria-hidden="true"><div class="marquee-track" data-marquee="top"></div></div>
 
   <main class="container">
     <!-- Header -->
     <header class="header">
-      <div class="logo">
-        <div class="logo-mark">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 17L12 22L22 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 12L12 17L22 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </div>
-        <div class="logo-text">
-          <span class="logo-name">KeyBypass</span>
-          <span class="logo-sub">Skip the wait, get the link</span>
-        </div>
+      <div class="logo-sticker" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M2 17L12 22L22 17" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M2 12L12 17L22 12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
       </div>
-      <span class="status-pill"><i class="dot"></i>Online</span>
+      <div>
+        <h1 class="title">Key<span>Bypass</span></h1>
+        <p class="tagline">Paste. Bypass. Done.</p>
+      </div>
     </header>
 
-    <!-- Input Section -->
-    <section class="card input-section">
+    <!-- Input -->
+    <section class="card input-card">
       <div class="field-head">
-        <label for="url-input">Paste your link</label>
-        <span id="detect-badge" class="badge hidden">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M5 13L9 17L19 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Supported
-        </span>
+        <label for="url-input">① Paste your link</label>
+        <span id="detect-badge" class="badge hidden">✓ Supported</span>
       </div>
 
-      <div class="input-wrap">
-        <textarea id="url-input" placeholder="https://linkvertise.com/example" rows="3" spellcheck="false"></textarea>
-        <button id="paste-btn" class="icon-btn" type="button" title="Paste from clipboard" aria-label="Paste from clipboard">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+      <div class="input-wrap" id="input-wrap">
+        <textarea id="url-input" placeholder="https://linkvertise.com/example" rows="3" spellcheck="false" aria-describedby="error"></textarea>
+        <button id="paste-btn" class="mini-btn" type="button" aria-label="Paste from clipboard">PASTE</button>
       </div>
 
-      <button id="bypass-btn" class="primary-btn" type="button">
+      <button id="bypass-btn" class="btn btn-primary" type="button">
         <span class="btn-spinner" aria-hidden="true"></span>
-        <span class="btn-content">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M13 5L20 12L13 19M4 12H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="btn-label">Bypass Link</span>
-        </span>
+        <span class="btn-label">BYPASS LINK →</span>
       </button>
     </section>
 
-    <!-- Loading State -->
+    <!-- Loading -->
     <div id="loading" class="loading hidden" role="status">
-      <div class="progress"><span></span></div>
-      <p>Bypassing, please wait…</p>
+      <div class="stripe-bar"><span></span></div>
+      <p id="loading-text">Cracking the link…</p>
     </div>
 
-    <!-- Error State -->
-    <div id="error" class="error hidden" role="alert"></div>
-
-    <!-- Result Section -->
-    <section id="result-section" class="card result-section hidden">
-      <div class="result-head">
-        <span class="check">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M5 13L9 17L19 7" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-        <label>Bypassed URL</label>
+    <!-- Error / feedback -->
+    <div id="error" class="alert hidden" role="alert" aria-live="assertive">
+      <div class="alert-icon" id="error-icon">!</div>
+      <div class="alert-body">
+        <strong id="error-title"></strong>
+        <p id="error-desc"></p>
+        <div class="alert-actions" id="error-actions"></div>
       </div>
+      <button id="error-close" class="alert-close" type="button" aria-label="Dismiss">✕</button>
+    </div>
+
+    <!-- Result -->
+    <section id="result-section" class="card result-card hidden">
+      <div class="stamp">BYPASSED!</div>
+      <label>② Your destination</label>
       <div class="result-box" id="result-url"></div>
       <div class="action-buttons">
-        <button id="copy-btn" class="secondary-btn" type="button">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="2"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          Copy URL
-        </button>
-        <button id="open-btn" class="secondary-btn accent" type="button">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Open Link
-        </button>
+        <button id="copy-btn" class="btn btn-ghost" type="button">COPY</button>
+        <button id="open-btn" class="btn btn-accent" type="button">OPEN ↗</button>
       </div>
     </section>
 
-    <!-- History Section -->
+    <!-- History -->
     <section id="history-section" class="history-section hidden">
       <div class="history-header">
-        <label>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 8v4l3 2M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8M3 3v5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          Recent history
-        </label>
-        <button id="clear-history-btn" class="clear-btn" type="button">Clear all</button>
+        <h2>Recent history</h2>
+        <button id="clear-history-btn" class="mini-btn danger" type="button">CLEAR</button>
       </div>
       <div id="history-list" class="history-list"></div>
     </section>
 
-    <!-- Footer -->
     <footer class="footer">
-      <a href="https://keybypass.net" target="_blank" rel="noopener">keybypass.net</a>
+      <a href="https://keybypass.net" target="_blank" rel="noopener">keybypass.net ↗</a>
     </footer>
   </main>
+
+  <!-- Bottom running text (opposite direction) -->
+  <div class="marquee marquee-bottom" aria-hidden="true"><div class="marquee-track reverse" data-marquee="bottom"></div></div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
